@@ -10831,27 +10831,14 @@ check_lookbehinds(uint32_t *pptr, uint32_t **retptr, parsed_recurse_check *recur
 
   cb->erroroffset = PCRE2_UNSET;
 
-  for (; *pptr != META_END; pptr++)
+  for (; *pptr != META_END; pptr = parsed_skip(pptr, PSKIP_ONE))
   {
     if (*pptr < META_END)
       continue; // Literal
 
     switch (META_CODE(*pptr))
     {
-      /* The following erroroffset is a bogus but safe value. This branch should
-      be avoided by providing a proper implementation for all supported cases
-      below. */
-
-      /* LCOV_EXCL_START */
     default:
-      PCRE2_DEBUG_UNREACHABLE();
-      cb->erroroffset = 0;
-      return ERR70; // Unrecognized meta code
-      /* LCOV_EXCL_STOP */
-
-    case META_ESCAPE:
-      if (*pptr - META_ESCAPE == ESC_P || *pptr - META_ESCAPE == ESC_p)
-        pptr += 1; // Skip prop data
       break;
 
     case META_KET:
@@ -10867,106 +10854,19 @@ check_lookbehinds(uint32_t *pptr, uint32_t **retptr, parsed_recurse_check *recur
     case META_ATOMIC:
     case META_CAPTURE:
     case META_COND_ASSERT:
-    case META_SCS:
+    case META_COND_DEFINE:
+    case META_COND_NAME:
+    case META_COND_NUMBER:
+    case META_COND_RNAME:
+    case META_COND_RNUMBER:
+    case META_COND_VERSION:
     case META_LOOKAHEAD:
     case META_LOOKAHEADNOT:
     case META_LOOKAHEAD_NA:
     case META_NOCAPTURE:
     case META_SCRIPT_RUN:
+    case META_SCS:
       nestlevel++;
-      break;
-
-    case META_ACCEPT:
-    case META_ALT:
-    case META_ASTERISK:
-    case META_ASTERISK_PLUS:
-    case META_ASTERISK_QUERY:
-    case META_BACKREF:
-    case META_CIRCUMFLEX:
-    case META_CLASS:
-    case META_CLASS_EMPTY:
-    case META_CLASS_EMPTY_NOT:
-    case META_CLASS_END:
-    case META_CLASS_NOT:
-    case META_COMMIT:
-    case META_DOLLAR:
-    case META_DOT:
-    case META_ECLASS_AND:
-    case META_ECLASS_NOT:
-    case META_ECLASS_OR:
-    case META_ECLASS_SUB:
-    case META_ECLASS_XOR:
-    case META_FAIL:
-    case META_PLUS:
-    case META_PLUS_PLUS:
-    case META_PLUS_QUERY:
-    case META_PRUNE:
-    case META_QUERY:
-    case META_QUERY_PLUS:
-    case META_QUERY_QUERY:
-    case META_RANGE_ESCAPED:
-    case META_RANGE_LITERAL:
-    case META_SKIP:
-    case META_THEN:
-      break;
-
-    case META_OFFSET:
-    case META_RECURSE:
-      pptr += SIZEOFFSET;
-      break;
-
-    case META_BACKREF_BYNAME:
-    case META_RECURSE_BYNAME:
-      pptr += 1 + SIZEOFFSET;
-      break;
-
-    case META_COND_DEFINE:
-      pptr += SIZEOFFSET;
-      nestlevel++;
-      break;
-
-    case META_COND_NAME:
-    case META_COND_NUMBER:
-    case META_COND_RNAME:
-    case META_COND_RNUMBER:
-      pptr += 1 + SIZEOFFSET;
-      nestlevel++;
-      break;
-
-    case META_COND_VERSION:
-      pptr += 3;
-      nestlevel++;
-      break;
-
-    case META_CALLOUT_STRING:
-      pptr += 3 + SIZEOFFSET;
-      break;
-
-    case META_BIGVALUE:
-    case META_POSIX:
-    case META_POSIX_NEG:
-    case META_CAPTURE_NAME:
-    case META_CAPTURE_NUMBER:
-      pptr += 1;
-      break;
-
-    case META_MINMAX:
-    case META_MINMAX_QUERY:
-    case META_MINMAX_PLUS:
-    case META_OPTIONS:
-      pptr += 2;
-      break;
-
-    case META_CALLOUT_NUMBER:
-      pptr += 3;
-      break;
-
-    case META_MARK:
-    case META_COMMIT_ARG:
-    case META_PRUNE_ARG:
-    case META_SKIP_ARG:
-    case META_THEN_ARG:
-      pptr += 1 + pptr[1];
       break;
 
       /* Note that set_lookbehind_lengths() updates pptr, leaving it pointing to
