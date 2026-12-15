@@ -25439,6 +25439,39 @@ Callout 1: last capture = 2
         End
 ------------------------------------------------------------------
 
+/(?r)()()()()()()()()()()(?<=a\10)b/B,anchored
+------------------------------------------------------------------
+        Bra
+        CBra 1
+        Ket
+        CBra 2
+        Ket
+        CBra 3
+        Ket
+        CBra 4
+        Ket
+        CBra 5
+        Ket
+        CBra 6
+        Ket
+        CBra 7
+        Ket
+        CBra 8
+        Ket
+        CBra 9
+        Ket
+        CBra 10
+        Ket
+        Assert back
+      1 Reverse
+        a
+        \g{10}
+        Ket
+        b
+        Ket
+        End
+------------------------------------------------------------------
+
 # End of testinput2
 Error -80: PCRE2_ERROR_BADDATA (unknown error number)
 Error -62: bad serialized data

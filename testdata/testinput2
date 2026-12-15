@@ -9214,4 +9214,6 @@ a)"xI
 
 /(?r)(?<=(?1)())/B,anchored
 
+/(?r)()()()()()()()()()()(?<=a\10)b/B,anchored
+
 # End of testinput2
