@@ -5656,6 +5656,33 @@ a)"xI
 /a(*ACCEPT)x|aa/endanchored
     aaa
 
+/(*ACCEPT)*a/endanchored
+    a
+    a\=notempty_atstart
+    ba\=notempty_atstart
+\= Expect no match
+    a\=notempty
+    ba\=notempty
+
+/(*ACCEPT)?a/endanchored
+\= Expect no match
+    a\=notempty
+
+/(?:(*ACCEPT)|b)*a/endanchored
+    a
+\= Expect no match
+    ba\=notempty
+
+/(?(DEFINE)(a(*ACCEPT)))(?1)?b*/endanchored
+    a
+    b
+    c
+
+/(?(DEFINE)(a(*ACCEPT)))(?1)b*/endanchored
+    ab
+\= Expect no match
+    ac
+
 /a+?(*THEN)/endanchored
     aa
     aaaa

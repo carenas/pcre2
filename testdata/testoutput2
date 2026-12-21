@@ -17418,6 +17418,46 @@ No match
     aaa
  0: a
 
+/(*ACCEPT)*a/endanchored
+    a
+ 0: 
+    a\=notempty_atstart
+ 0: 
+    ba\=notempty_atstart
+ 0: 
+\= Expect no match
+    a\=notempty
+No match
+    ba\=notempty
+No match
+
+/(*ACCEPT)?a/endanchored
+\= Expect no match
+    a\=notempty
+No match
+
+/(?:(*ACCEPT)|b)*a/endanchored
+    a
+ 0: 
+\= Expect no match
+    ba\=notempty
+No match
+
+/(?(DEFINE)(a(*ACCEPT)))(?1)?b*/endanchored
+    a
+ 0: a
+    b
+ 0: b
+    c
+ 0: 
+
+/(?(DEFINE)(a(*ACCEPT)))(?1)b*/endanchored
+    ab
+ 0: ab
+\= Expect no match
+    ac
+No match
+
 /a+?(*THEN)/endanchored
     aa
  0: a

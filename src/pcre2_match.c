@@ -1074,21 +1074,6 @@ NEW_FRAME:
 
     case OP_END:
 
-      /* Fail for an empty string match if either PCRE2_NOTEMPTY is set, or if
-      PCRE2_NOTEMPTY_ATSTART is set and we have matched at the start of the
-      subject. In both cases, backtracking will then try other alternatives, if
-      any. */
-
-      if (Feptr == Fstart_match && ((mb->moptions & PCRE2_NOTEMPTY) != 0 ||
-                                    ((mb->moptions & PCRE2_NOTEMPTY_ATSTART) != 0 &&
-                                     Fstart_match == mb->start_subject + mb->start_offset)))
-      {
-#ifdef DEBUG_SHOW_OPS
-        fprintf(stderr, "++ Backtrack because empty string\n");
-#endif
-        RRETURN(MATCH_NOMATCH);
-      }
-
       /* Fail if PCRE2_ENDANCHORED is set and the end of the match is not
       the end of the subject. After (*ACCEPT) we fail the entire match (at this
       position) but backtrack if we've reached the end of the pattern. This
@@ -1108,6 +1093,21 @@ NEW_FRAME:
         fprintf(stderr, "++ Failed ACCEPT not at end (endanchored set)\n");
 #endif
         return MATCH_NOMATCH; // (*ACCEPT)
+      }
+
+      /* Fail for an empty string match if either PCRE2_NOTEMPTY is set, or if
+      PCRE2_NOTEMPTY_ATSTART is set and we have matched at the start of the
+      subject. In both cases, backtracking will then try other alternatives, if
+      any. */
+
+      if (Feptr == Fstart_match && ((mb->moptions & PCRE2_NOTEMPTY) != 0 ||
+                                    ((mb->moptions & PCRE2_NOTEMPTY_ATSTART) != 0 &&
+                                     Fstart_match == mb->start_subject + mb->start_offset)))
+      {
+#ifdef DEBUG_SHOW_OPS
+        fprintf(stderr, "++ Backtrack because empty string\n");
+#endif
+        RRETURN(MATCH_NOMATCH);
       }
 
       /* Fail if we detect that the start position was moved to be either after
