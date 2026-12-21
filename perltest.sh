@@ -150,6 +150,11 @@ no warnings "experimental::regex_sets";
 no warnings "experimental::script_run";
 no warnings "experimental::vlb";
 
+# $REGMARK is only referenced inside string evals, so declare it to avoid a
+# "used only once" warning.
+
+our $REGMARK;
+
 # Function for turning a string into a string of printing chars.
 
 sub pchars {
@@ -254,7 +259,7 @@ for (;;)
     }
 
   last if ! ($_ = read_line("  re> "));
-  printf $outfile "$_" if ! $interact;
+  print $outfile $_ if ! $interact;
   next if ($_ =~ /^\s*$/ || $_ =~ /^#[\s!]/);
 
   # A few of pcre2test's #-commands are supported, or just ignored. Any others
@@ -297,7 +302,7 @@ for (;;)
   while ($pattern !~ /^\s*(.).*\1/s)
     {
     last if ! ($_ = read_line("    > "));
-    printf $outfile "$_" if ! $interact;
+    print $outfile $_ if ! $interact;
     $pattern .= $_;
     }
 
@@ -406,7 +411,7 @@ for (;;)
   eval "\$_ =~ ${pattern}";
   if ($@)
     {
-    printf $outfile "Error: $@";
+    print $outfile "Error: $@";
     if (! $interact)
       {
       for (;;)
@@ -493,13 +498,13 @@ for (;;)
 
     if ($@)
       {
-      printf $outfile "Error: $@";
+      print $outfile "Error: $@";
       next NEXT_RE;
       }
     elsif (scalar(@subs) == 0)
       {
       printf $outfile "No match";
-      if ($show_mark && defined $REGERROR && $REGERROR != 1)
+      if ($show_mark && defined $REGERROR && $REGERROR ne "1")
         { printf $outfile (", mark = %s", &pchars($REGERROR)); }
       printf $outfile "\n";
       }
@@ -526,7 +531,7 @@ for (;;)
         # UTF-8 even when use utf8 is set and the input pattern was a UTF-8
         # string. We can, however, force it to be so marked.
 
-        if ($show_mark && defined $subs[18] && $subs[18] != 1)
+        if ($show_mark && defined $subs[18] && $subs[18] ne "1")
           {
           $xx = $subs[18];
           $xx = Encode::decode_utf8($xx) if $utf8;
