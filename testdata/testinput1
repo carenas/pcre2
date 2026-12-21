@@ -2626,7 +2626,7 @@
 /()ef/
     def
 
-/$b/
+/$(?:)b/
 
 /a\(b/
     a(b
@@ -3003,7 +3003,7 @@
 /()ef/i
     DEF
 
-/$b/i
+/$(?:)b/i
 \= Expect no match
     A]C
     B

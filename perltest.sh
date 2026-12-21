@@ -180,6 +180,35 @@ else
 $t;
 }
 
+# Patterns and subjects are passed through eval so that Perl processes their
+# escapes (\x{...} and so on), but that also makes Perl interpolate anything
+# that looks like a variable ($b, $1, $$, @foo, ...), silently changing what is
+# being tested; worse, it would pick up this script's own variables. This
+# function compiles a fragment of code without running it and returns the names
+# of the ops it compiled to, or an empty list if it doesn't compile. A literal
+# pattern compiles without a "regcomp" op and a literal string compiles to a
+# single "const" op; anything else means that something was interpolated.
+
+use B;
+
+sub compiled_ops {
+my($cv) = eval "no warnings; sub { $_[0] }";
+return () if !$cv;
+my(@todo) = (B::svref_2object($cv)->ROOT);
+my(@names) = ();
+while (@todo)
+  {
+  my($op) = shift @todo;
+  next if !$$op;
+  push @names, $op->name;
+  if ($op->flags & B::OPf_KIDS)
+    {
+    for (my $k = $op->first; $$k; $k = $k->sibling) { push @todo, $k; }
+    }
+  }
+@names;
+}
+
 
 # Function for reading a line of input, which is returned with its terminating
 # newline, or as undef at the end of the input. The prompt is shown only when
@@ -409,9 +438,12 @@ for (;;)
   $pattern = "$del$pat$del$mod";
 
   eval "\$_ =~ ${pattern}";
-  if ($@)
+  $err = $@;
+  $err = "perltest: Perl would interpolate a variable in this pattern\n"
+    if (!$err && grep { $_ eq "regcomp" } compiled_ops("\$_ =~ ${pattern}"));
+  if ($err)
     {
-    print $outfile "Error: $@";
+    print $outfile "Error: $err";
     if (! $interact)
       {
       for (;;)
@@ -459,10 +491,19 @@ for (;;)
       {
       s/(?<!\\)\\$//;     # Remove pcre2test specific trailing backslash
       $x = eval "\"$_\""; # To get escapes processed
-      if ($interact && $@)
+      $err = $@;
+      $err = "perltest: Perl would interpolate a variable in this subject\n"
+        if (!$err && join(" ", grep { !/^(?:leavesub|lineseq|nextstate)$/ }
+          compiled_ops("\"$_\"")) ne "const");
+      if ($err)
         {
-        print STDERR "$@";
-        redo;
+        if ($interact)
+          {
+          print STDERR $err;
+          redo;
+          }
+        print $outfile "Error: $err";
+        next;
         }
       }
 
