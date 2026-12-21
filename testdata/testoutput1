@@ -2796,6 +2796,35 @@ No match
 \= Expect no match
     ab1e   
 No match
+
+/\s|\d(*:NUM)|\w(*:ID)|[-+*=\/](*:OP)|[()](*:PAREN)|\S(*:ERROR)/g,mark
+    a = (b + c) * 3d
+ 0: a
+MK: ID
+ 0:  
+ 0: =
+MK: OP
+ 0:  
+ 0: (
+MK: PAREN
+ 0: b
+MK: ID
+ 0:  
+ 0: +
+MK: OP
+ 0:  
+ 0: c
+MK: ID
+ 0: )
+MK: PAREN
+ 0:  
+ 0: *
+MK: OP
+ 0:  
+ 0: 3
+MK: NUM
+ 0: d
+MK: ID
     
 /"([^\\"]+|\\.)*"/
     the \"quick\" brown fox
@@ -7671,6 +7700,9 @@ No match
 No match
 
 # Check the use of names for failure
+
+/a(*:A)b(*:B)|(*:C)c/mark
+\= Expect no match
 
 /^(A(*PRUNE:A)B|C(*PRUNE:B)D)/mark
 \= Expect no match

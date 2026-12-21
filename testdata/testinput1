@@ -1902,6 +1902,9 @@
     abe
 \= Expect no match
     ab1e   
+
+/\s|\d(*:NUM)|\w(*:ID)|[-+*=\/](*:OP)|[()](*:PAREN)|\S(*:ERROR)/g,mark
+    a = (b + c) * 3d
     
 /"([^\\"]+|\\.)*"/
     the \"quick\" brown fox
@@ -4762,6 +4765,9 @@
     ACABX
 
 # Check the use of names for failure
+
+/a(*:A)b(*:B)|(*:C)c/mark
+\= Expect no match
 
 /^(A(*PRUNE:A)B|C(*PRUNE:B)D)/mark
 \= Expect no match
