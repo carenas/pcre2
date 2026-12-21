@@ -144,6 +144,7 @@ fi
 # Avoid warnings for some of the experimental features that are being used.
 
 no warnings "experimental::alpha_assertions";
+no warnings "experimental::regex_sets";
 no warnings "experimental::script_run";
 no warnings "experimental::vlb";
 
@@ -448,7 +449,8 @@ for (;;)
          "push \@subs,\$14;" .
          "push \@subs,\$15;" .
          "push \@subs,\$16;" .
-         "push \@subs,\$'; }";
+         "push \@subs,\$';" .
+         "push \@subs,\$REGMARK; }";
 
     undef $REGERROR;
     undef $REGMARK;
@@ -484,18 +486,20 @@ for (;;)
             $last_printed = $i;
             }
           }
-        splice(@subs, 0, 18);
-        }
 
-      # It seems that $REGMARK is not marked as UTF-8 even when use utf8 is
-      # set and the input pattern was a UTF-8 string. We can, however, force
-      # it to be so marked.
+        # Show the value that $REGMARK had after this match, because with /g
+        # it is updated by each match. It seems that $REGMARK is not marked as
+        # UTF-8 even when use utf8 is set and the input pattern was a UTF-8
+        # string. We can, however, force it to be so marked.
 
-      if ($show_mark && defined $REGMARK && $REGMARK != 1)
-        {
-        $xx = $REGMARK;
-        $xx = Encode::decode_utf8($xx) if $utf8;
-        printf $outfile ("MK: %s\n", &pchars($xx));
+        if ($show_mark && defined $subs[18] && $subs[18] != 1)
+          {
+          $xx = $subs[18];
+          $xx = Encode::decode_utf8($xx) if $utf8;
+          printf $outfile ("MK: %s\n", &pchars($xx));
+          }
+
+        splice(@subs, 0, 19);
         }
       }
     }
