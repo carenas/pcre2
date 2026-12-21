@@ -33,7 +33,9 @@
 # an input file and an output file. If there is one argument, the output is
 # written to STDOUT. If Perl receives no arguments, it opens /dev/tty as input,
 # and writes output to STDOUT. (I haven't found a way of getting it to use
-# STDIN, because of the contorted piping input.)
+# STDIN, because of the contorted piping input.) In this interactive mode, lines
+# are read using Term::ReadLine if one of its backends that support line editing,
+# such as Term::ReadLine::Gnu, is installed.
 
 
 # Handle the shell script arguments.
@@ -174,6 +176,26 @@ $t;
 }
 
 
+# Function for reading a line of input, which is returned with its terminating
+# newline, or as undef at the end of the input. The prompt is shown only when
+# running interactively.
+
+sub read_line {
+my($prompt) = @_;
+if (defined $term)
+  {
+  my $line = $term->readline($prompt);
+  return undef if ! defined $line;
+  chomp($line);
+  $term->addhistory($line) if $line =~ /\S/ && ! $term->Features->{autohistory};
+  utf8::decode($line) if ${^UNICODE} && ! utf8::is_utf8($line);
+  return "$line\n";
+  }
+print $prompt if $interact;
+return scalar(<$infile>);
+}
+
+
 # Read lines from a named file or stdin and write to a named file or stdout;
 # lines consist of a regular expression, in delimiters and optionally followed
 # by options, followed by a set of test data, terminated by an empty line.
@@ -191,6 +213,21 @@ else
   open(INFILE, "</dev/tty") || die "Failed to open /dev/tty\n";
   $infile = "INFILE";
   $interact = 1;
+
+  # Use plain reads if Term::ReadLine is missing or unusable, or if it has only
+  # its built-in stub, which has no line editing and does not report the end of the
+  # input when -CSD is in use. Turn off the ornaments that are added to the
+  # prompt by default, ignoring the warning that is given if there is no termcap
+  # entry for the terminal.
+
+  $term = eval
+    {
+    local $SIG{__WARN__} = sub { };
+    require Term::ReadLine;
+    my($t) = Term::ReadLine->new("perltest", \*INFILE, \*STDOUT);
+    $t->ornaments(0);
+    ($t->ReadLine =~ /::Stub$/)? undef : $t;
+    };
   }
 
 if (@ARGV > 1)
@@ -216,8 +253,7 @@ for (;;)
     undef $locale;
     }
 
-  printf "  re> " if $interact;
-  last if ! ($_ = <$infile>);
+  last if ! ($_ = read_line("  re> "));
   printf $outfile "$_" if ! $interact;
   next if ($_ =~ /^\s*$/ || $_ =~ /^#[\s!]/);
 
@@ -260,8 +296,7 @@ for (;;)
 
   while ($pattern !~ /^\s*(.).*\1/s)
     {
-    printf "    > " if $interact;
-    last if ! ($_ = <$infile>);
+    last if ! ($_ = read_line("    > "));
     printf $outfile "$_" if ! $interact;
     $pattern .= $_;
     }
@@ -401,8 +436,7 @@ for (;;)
 
   for (;;)
     {
-    printf "data> " if $interact;
-    last NEXT_RE if ! ($_ = <$infile>);
+    last NEXT_RE if ! ($_ = read_line("data> "));
     chomp;
     printf $outfile "%s", "$_\n" if ! $interact;
 
