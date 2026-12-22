@@ -135,6 +135,21 @@ RunCoverage
   A script used to generate the coverage report using Clang. It is called by
   the GitHub CI actions, and can also be run by a developer locally.
 
+RunJitFuzz.py
+  A Python script that compares the JIT with the interpreter, by running randomly
+  generated patterns through pcre2test. The patterns concentrate on recursion,
+  backtracking verbs, atomic groups and lookarounds. Failures (different output,
+  crashes, and timeouts) are reduced, and written as pcre2test input. Run:
+
+  maint/RunJitFuzz.py [--perltest[=<perltest.sh>]] [--baseline=<old>] [<pcre2test>]
+
+  If no pcre2test is given, it is looked for in the current directory and then in
+  its parent. Some differences are already known, so to test a change give a
+  pcre2test that was built without it as the baseline; only new failures are then
+  reported. With --perltest, Perl is used to find which side of each mismatch
+  disagrees with it; the default is to use the perltest.sh in the current
+  directory. See the comments at the start of the script, and --help.
+
 RunManifestTest
 RunManifestTest.rb
   Checks an installation or unpacked tarball against its file manifest,
