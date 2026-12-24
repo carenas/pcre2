@@ -8927,6 +8927,12 @@ a)"xI
 /(?1)c(?(DEFINE)((?=(a|(*ACCEPT))(?2)x)ab))/
     abc
 
+# In a subroutine, SKIP finds a mark that was set by the caller, but its effect
+# is confined to the subroutine.
+
+/(?(DEFINE)((*SKIP:X)x|b))a(*:X)(?1)|a/
+    ab
+
 # Callout start offsets after resetting the start of a match.
 
 /(?C1)A\K(?C2)B(?C3)C/

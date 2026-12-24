@@ -7760,6 +7760,49 @@ No match
   a
 No match
 
+/((*SKIP:X)a|).(?1)/
+    aaba
+ 0: aa
+ 1: a
+
+/(?(?=a(*SKIP:X)x|a)ab|b)/
+    ab
+ 0: ab
+
+/(?!a(*SKIP:X)x|a)a|b/
+    ab
+ 0: b
+
+/a(*:X)(?=b(*:Y)(*SKIP:X)x|b)b|ab|b/
+    ab
+ 0: b
+
+/^((*SKIP:X)a|b)b/
+    ab
+ 0: ab
+ 1: a
+    bb
+ 0: bb
+ 1: b
+
+/(?(DEFINE)((*SKIP:X)a|b))a(?1)c/
+    aac
+ 0: aac
+    abc
+ 0: abc
+
+/(?(DEFINE)((?=(*SKIP:X)x|b)b))a(?1)/
+    ab
+ 0: ab
+
+/^(*:A)a(*SKIP:A)(b(*SKIP:X)c|b)e|abd/
+    abd
+No match
+
+/a(*:A)b(*SKIP:A)(?:c(*SKIP:X)x|c)e|abcd|bcd/
+    abcd
+ 0: bcd
+
 # COMMIT at the start of a pattern should act like an anchor. Again, however,
 # we need the complication for Perl.
 

@@ -9867,7 +9867,6 @@ compile_assert_matchingpath(compiler_common *common, PCRE2_SPTR cc, assert_backt
     if (needs_control_head)
     {
       SLJIT_ASSERT(extrasize == end_block_size + 2);
-      OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, SLJIT_IMM, 0);
       OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(end_block_size + 1), TMP1, 0);
     }
   }
@@ -9888,7 +9887,6 @@ compile_assert_matchingpath(compiler_common *common, PCRE2_SPTR cc, assert_backt
     {
       OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(end_block_size + 2), TMP1, 0);
       OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(end_block_size + 1), TMP2, 0);
-      OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, SLJIT_IMM, 0);
     }
     else
     {
@@ -14059,7 +14057,7 @@ compile_control_verb_backtrackingpath(compiler_common *common, struct backtrack_
   if (common->restore_end_ptr != 0 && opcode != OP_SKIP_ARG)
     OP1(SLJIT_MOV, STR_END, 0, SLJIT_MEM1(SLJIT_SP), common->restore_end_ptr);
 
-  if (common->local_quit_available)
+  if (common->local_quit_available && opcode != OP_SKIP_ARG)
   {
     /* Abort match with a fail. */
     if (common->quit_label == NULL)
@@ -14076,6 +14074,20 @@ compile_control_verb_backtrackingpath(compiler_common *common, struct backtrack_
     OP1(SLJIT_MOV, SLJIT_R1, 0, SLJIT_IMM, (sljit_sw)(current->cc + 2));
     sljit_emit_icall(compiler, SLJIT_CALL, SLJIT_ARGS2(W, W, W), SLJIT_IMM,
                      SLJIT_FUNC_ADDR(do_search_mark));
+
+    if (common->local_quit_available)
+    {
+      /* Abort match with a fail, but only if the mark is found. */
+      jump = CMP(SLJIT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0);
+      if (common->restore_end_ptr != 0)
+        OP1(SLJIT_MOV, STR_END, 0, SLJIT_MEM1(SLJIT_SP), common->restore_end_ptr);
+      if (common->quit_label == NULL)
+        add_jump(compiler, &common->quit, JUMP(SLJIT_JUMP));
+      else
+        JUMPTO(SLJIT_JUMP, common->quit_label);
+      JUMPHERE(jump);
+      return;
+    }
 
     if (common->restore_end_ptr == 0)
     {
