@@ -3022,7 +3022,7 @@ get_recurse_data_length(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend
   length++;
 #endif
 
-  if (recurse_flags & recurse_flag_quit_found)
+  if (recurse_flags & (recurse_flag_quit_found | recurse_flag_accept_found))
   {
     if (recurse_flags & recurse_flag_setsom_found)
       length++;
@@ -3179,7 +3179,8 @@ copy_recurse_data(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, int 
     {
     case OP_SET_SOM:
       SLJIT_ASSERT(common->has_set_som);
-      if ((recurse_flags & recurse_flag_quit_found) && recurse_check_bit(common, OVECTOR(0)))
+      if ((recurse_flags & (recurse_flag_quit_found | recurse_flag_accept_found)) &&
+          recurse_check_bit(common, OVECTOR(0)))
       {
         kept_shared_srcw[0] = OVECTOR(0);
         kept_shared_count = 1;
@@ -3189,7 +3190,7 @@ copy_recurse_data(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, int 
       break;
 
     case OP_RECURSE:
-      if (recurse_flags & recurse_flag_quit_found)
+      if (recurse_flags & (recurse_flag_quit_found | recurse_flag_accept_found))
       {
         if (common->has_set_som && recurse_check_bit(common, OVECTOR(0)))
         {
@@ -3460,7 +3461,8 @@ copy_recurse_data(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, int 
     case OP_PRUNE_ARG:
     case OP_THEN_ARG:
       SLJIT_ASSERT(common->mark_ptr != 0);
-      if ((recurse_flags & recurse_flag_quit_found) && recurse_check_bit(common, common->mark_ptr))
+      if ((recurse_flags & (recurse_flag_quit_found | recurse_flag_accept_found)) &&
+          recurse_check_bit(common, common->mark_ptr))
       {
         kept_shared_srcw[0] = common->mark_ptr;
         kept_shared_count = 1;
