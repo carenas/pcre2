@@ -4830,6 +4830,21 @@
 /(?(DEFINE)((*:A)(*ACCEPT)))(?1)(*SKIP:A)(N)/
   a
 
+/(?(DEFINE)(?<x>\K)(?<z>aa(?&x)(*ACCEPT)))((?&z)|)a/
+    aa
+
+/(?(DEFINE)(?<z>aa\K(*ACCEPT)))(?:(?&z)b|aaa)/
+    aaa
+    aab
+
+/(?(DEFINE)(?<z>aa(*MARK:X)(*ACCEPT)))(?:(?&z)b|aaa)/mark
+    aaa
+    aab
+
+/(?(DEFINE)(?<z>a(?:(*MARK:X)\Ka(*ACCEPT)|c)))(?:(?&z)b|aaa)/mark
+    aaa
+    aab
+
 # COMMIT at the start of a pattern should act like an anchor. Again, however,
 # we need the complication for Perl.
 
