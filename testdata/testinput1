@@ -5622,6 +5622,61 @@ name)/mark
 \= Expect no match
     ac
 
+/^(ab (c+(*THEN)cd) | xyz)/x
+\= Expect no match
+    abcccd
+
+/^(ab (c+(*PRUNE)cd) | xyz)/x
+\= Expect no match
+    abcccd
+
+/^(ab (c+(*FAIL)cd) | xyz)/x
+\= Expect no match
+    abcccd
+
+/^.*?(?(?=a)a(*THEN)b)c/
+\= Expect no match
+    ac
+
+/^.*?(a(*THEN)b)c/
+\= Expect no match
+    aabc
+
+/(?(?=b(*SKIP)a)bn|bnn)/
+    bnn
+
+/^a(*PRUNE)b/s
+\= Expect no match
+    aab
+
+/0(?0)|(1)(*THEN)(*SKIP:0)(*FAIL)/
+\= Expect no match
+    01
+
+/((*MARK:A))++a(*SKIP:B)b/
+\= Expect no match
+    aacb
+
+/(^aa(*MARK:X)a(*SKIP:X)c|(?!^)a+b)/g
+    aaab
+
+/(^aa(*MARK:X)a(*SKIP:Y)c|(?!^)a+b)/g
+    aaab
+
+/(^aa(*MARK:Y)a(*SKIP:X)c|(?!^)a+b)/g
+    aaab
+
+/(^aa(*MARK:X)a(*SKIP:XX)c|(?!^)a+b)/g
+    aaab
+
+/(^aa(*MARK:XX)a(*SKIP:X)c|(?!^)a+b)/g
+    aaab
+
+# Use recurse to test Mark in atomic scope.
+
+/(?>this line\s*((?R)|)(*MARK:A))/
+    this line this line this line
+
 # ----
 
 /(?(?!b(*THEN)a)bn|bnn)/
@@ -6016,6 +6071,99 @@ ef) x/x,mark
 
 /^(?1)\d{3}(a)/
     a123a
+
+# (*ACCEPT) inside a group that is called as a subroutine ends only the
+# subroutine, even when the group itself is inside an assertion.
+
+/(?=(a|(*ACCEPT))(?1)x)/
+    a
+
+/(?=(()|(*ACCEPT))(?1)x)/
+    a
+
+/(?=(a|(*ACCEPT))(?1)x)a/
+    a
+
+/^(?!(a|(*ACCEPT))(?1)x)/
+    a
+
+# An assertion entered inside the subroutine is still ended by (*ACCEPT).
+
+/(?1)(?(DEFINE)((?=a(*ACCEPT)x)a))/
+    a
+
+/(?1)(?(DEFINE)((?=(a)(*ACCEPT)x)a))/
+    a
+
+/(?1)(?(DEFINE)((?(?=a(*ACCEPT)x)a|b)))/
+    a
+    b
+
+/(?(?=(a|(*ACCEPT))(?1)x)a|b)/
+    a
+    b
+
+# A group inside an assertion that is called from outside any assertion. The
+# interpreter used to return an internal code (-999) here.
+
+/(?=(b|(*ACCEPT)))(?1)x/
+    ax
+    bx
+
+/(?!(b|(*ACCEPT)))|(?1)a/
+    a
+
+# An assertion inside a subroutine must not cause an early subroutine return.
+
+/(?1)(?(DEFINE)((?!a(*ACCEPT)x)a))/
+\= Expect no match
+    a
+
+/(?1)(?(DEFINE)((?=a(*ACCEPT)x)ab))/
+    ab
+
+# Conditional assertion inside a recursion must not end the call.
+
+/(?1)(?(DEFINE)((?(?=a(*ACCEPT)x)ab|c)))/
+    ab
+
+/(?1)(?(DEFINE)((?(?!a(*ACCEPT)x)c|ab)))/
+    ab
+
+# Lookbehind, and intervening group-frame controls.
+
+/aa(?1)(?(DEFINE)((?<=a(*ACCEPT)x)b))/
+    aab
+
+/aa(?1)(?(DEFINE)((?<!a(*ACCEPT)x)b))/
+    aab
+
+/(?1)(?(DEFINE)((?=(?>a(*ACCEPT)x))ab))/
+    ab
+
+# A completed assertion is no longer an active ACCEPT boundary.
+
+/(?=(a|(*ACCEPT)))(?1)b/
+    ab
+
+# The three ACCEPT contexts: whole expression, subroutine, and assertion.
+
+/a(*ACCEPT)x/
+    ab
+
+/(?1)b(?(DEFINE)(a(*ACCEPT)x))/
+    ab
+
+/(?=a(*ACCEPT)x)ab/
+    ab
+
+/(?!a(*ACCEPT)x)ab/
+    ab
+
+# An open capture must be skipped when finding the active recursion.
+
+/(?=((a(*ACCEPT))))(?1)x/
+    ax
 
 #if !ebcdic
 

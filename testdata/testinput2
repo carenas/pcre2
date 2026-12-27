@@ -3059,14 +3059,6 @@
 
 /(*COMMIT:X)/B
 
-# This should, and does, fail. In Perl, it does not, which I think is a
-# bug because replacing the B in the pattern by (B|D) does make it fail.
-# Turning off Perl's optimization by inserting (??{""}) also makes it fail.
-
-/A(*COMMIT)B/aftertext,mark
-\= Expect no match
-    ACABX
-
 # These should be different, but in Perl they are not, which I think
 # is a bug in Perl.
 
@@ -3084,6 +3076,57 @@
 \= Expect no match
     XAQQ
 
+# ---- These no longer fail with Perl 5.44, but still fail with Perl 5.34 ----
+
+# Latest Perl gives the same results as PCRE2 for all of these, so they are likely
+# caused by old bugs that are no longer relevant.
+# They still fail in the old Perl though, so they can move to test 1 when that
+# older version no longer matters.
+
+# This should, and does, fail. In Perl, it does not, which I think is a
+# bug because replacing the B in the pattern by (B|D) does make it fail.
+# Turning off Perl's optimization by inserting (??{""}) also makes it fail.
+
+/A(*COMMIT)B/aftertext,mark
+\= Expect no match
+    ACABX
+
+# These tests except for the first one fail in Perl.
+
+/(.(*ACCEPT))5/
+    abcde
+
+/(.(*ACCEPT))*5/
+    abcde
+
+/(?>.(*ACCEPT))*?5/
+    abcde
+
+/(.(*ACCEPT))*?5/
+    abcde
+
+/a(?:(*ACCEPT))??bc/
+    abc
+    axy
+
+/a(*ACCEPT)??bc/
+    abc
+    axy
+
+/a(*ACCEPT:XX)??bc/mark
+    abc
+    axy
+
+/(A(*ACCEPT)??B)C/
+    ABC
+    AXY
+
+/(?<=(a|(*ACCEPT))(?1)x)/
+    a
+    ax
+
+# ----------------------------
+
 # COMMIT at the start of a pattern should be the same as an anchor. Perl
 # optimizations defeat this. So does the PCRE2 optimization unless we disable
 # it.
@@ -3094,32 +3137,6 @@
 /(*COMMIT)ABC/no_start_optimize
 \= Expect no match
     DEFGABC
-
-/^(ab (c+(*THEN)cd) | xyz)/x
-\= Expect no match
-    abcccd
-
-/^(ab (c+(*PRUNE)cd) | xyz)/x
-\= Expect no match
-    abcccd
-
-/^(ab (c+(*FAIL)cd) | xyz)/x
-\= Expect no match
-    abcccd
-
-# Perl gets some of these wrong
-
-/(?>.(*ACCEPT))*?5/
-    abcde
-
-/(.(*ACCEPT))*?5/
-    abcde
-
-/(.(*ACCEPT))5/
-    abcde
-
-/(.(*ACCEPT))*5/
-    abcde
 
 /A\NB./B
     ACBD
@@ -3337,24 +3354,8 @@
     c
     c\=notempty
 
-/^.*?(?(?=a)a|b(*THEN)c)/
-\= Expect no match
-    ba
-
 /^.*?(?(?=a)a|bc)/
     ba
-
-/^.*?(?(?=a)a(*THEN)b|c)/
-\= Expect no match
-    ac
-
-/^.*?(?(?=a)a(*THEN)b)c/
-\= Expect no match
-    ac
-
-/^.*?(a(*THEN)b)c/
-\= Expect no match
-    aabc
 
 /^.*? (?1) c (?(DEFINE)(a(*THEN)b))/x
     aabc
@@ -3364,18 +3365,6 @@
 
 /^.*?(z|a(*THEN)b)c/
     aabc
-
-# These are here because they are not Perl-compatible; the studying means the
-# mark is not seen.
-
-/(*MARK:A)(*SKIP:B)(C|X)/mark
-    C
-\= Expect no match
-    D
-
-/(*:A)A+(*SKIP:A)(B|Z)/mark
-\= Expect no match
-    AAAC
 
 # ----------------------------
 
@@ -3867,9 +3856,6 @@
     AD
 
 /(?!b(*THEN)a)bn|bnn/
-    bnn
-
-/(?(?=b(*SKIP)a)bn|bnn)/
     bnn
 
 /(?=b(*THEN)a|)bn|bnn/
@@ -4821,20 +4807,12 @@
 /.*?a(*PRUNE)b/s
     aab
 
-/^a(*PRUNE)b/s
-\= Expect no match
-    aab
-
 /.*?a(*SKIP)b/
     aab
 
 /(?(8000000000/
 
 /((?(R8000000000)))/
-
-/0(?0)|(1)(*THEN)(*SKIP:0)(*FAIL)/
-\= Expect no match
-    01
 
 /(?(1)()\983040\2)/
 
@@ -4847,25 +4825,6 @@
     ababab
 \= Expect no match
     aba
-
-/((*MARK:A))++a(*SKIP:B)b/
-\= Expect no match
-    aacb
-
-/(^aa(*MARK:X)a(*SKIP:X)c|(?!^)a+b)/g
-    aaab
-
-/(^aa(*MARK:X)a(*SKIP:Y)c|(?!^)a+b)/g
-    aaab
-
-/(^aa(*MARK:Y)a(*SKIP:X)c|(?!^)a+b)/g
-    aaab
-
-/(^aa(*MARK:X)a(*SKIP:XX)c|(?!^)a+b)/g
-    aaab
-
-/(^aa(*MARK:XX)a(*SKIP:X)c|(?!^)a+b)/g
-    aaab
 
 /(*MARK:a\zb)z/alt_verbnames
 
@@ -6344,18 +6303,6 @@ a)"xI
 
 /\[()]{65535}(?<A>)/expand
 
-/a(?:(*ACCEPT))??bc/
-    abc
-    axy
-
-/a(*ACCEPT)??bc/
-    abc
-    axy
-
-/a(*ACCEPT:XX)??bc/mark
-    abc
-    axy
-
 /(*:\)?/
 
 /(*:\Q \E){5}/alt_verbnames
@@ -6377,10 +6324,6 @@ a)"xI
 /((?=a))[abcd]/I
 
 /A(?:(*ACCEPT))?B/info
-
-/(A(*ACCEPT)??B)C/
-    ABC
-    AXY 
 
 /(?<=(?<=a)b)c.*/I
     abc\=ph
@@ -6783,13 +6726,10 @@ a)"xI
 /abcd/
     abcd\=ovector=65536
 
-# Use recurse to test \K and Mark in atomic scope.
+# Use recurse to test \K in atomic scope.
 /(?>this line\s*((?R)|)\K)/
     this line this line this line
 
-/(?>this line\s*((?R)|)(*MARK:A))/
-    this line this line this line
-    
 # Check use of NULL pattern with zero length.
 
 //null_pattern,use_length
@@ -8963,113 +8903,26 @@ a)"xI
     abc\=ps,substitute_replacement_only,replace=>$'<
 
 # (*ACCEPT) inside a group that is called as a subroutine ends only the
-# subroutine, even when the group itself is inside an assertion.
+# subroutine, even when the group itself is inside an assertion. The tests for
+# this that are compatible with Perl are in test 1.
 
-/(?=(a|(*ACCEPT))(?1)x)/
-    a
-
-/(?=(()|(*ACCEPT))(?1)x)/
-    a
-
-/(?=(a|(*ACCEPT))(?1)x)a/
-    a
-
-/^(?!(a|(*ACCEPT))(?1)x)/
-    a
-
-/(?<=(a|(*ACCEPT))(?1)x)/
-    a
-
-# An assertion entered inside the subroutine is still ended by (*ACCEPT).
-
-/(?1)(?(DEFINE)((?=a(*ACCEPT)x)a))/
-    a
-
-/(?1)(?(DEFINE)((?=(a)(*ACCEPT)x)a))/
-    a
-
-/(?1)(?(DEFINE)((?(?=a(*ACCEPT)x)a|b)))/
-    a
-    b
-
-/(?(?=(a|(*ACCEPT))(?1)x)a|b)/
-    a
-    b
-
-# A group inside an assertion that is called from outside any assertion. The
-# interpreter used to return an internal code (-999) here.
-
-/(?=(b|(*ACCEPT)))(?1)x/
-    ax
-    bx
-
-/(?!(b|(*ACCEPT)))|(?1)a/
-    a
+# A group inside an assertion that is called from outside any assertion.
 
 /(a)(*scs:(1)(b|(*ACCEPT)))(?2)a/
     aa
-
-# An assertion inside a subroutine must not cause an early subroutine return.
-
-/(?1)(?(DEFINE)((?!a(*ACCEPT)x)a))/
-\= Expect no match
-    a
-
-/(?1)(?(DEFINE)((?=a(*ACCEPT)x)ab))/
-    ab
-
-# Conditional assertion inside a recursion must not end the call.
-
-/(?1)(?(DEFINE)((?(?=a(*ACCEPT)x)ab|c)))/
-    ab
-
-/(?1)(?(DEFINE)((?(?!a(*ACCEPT)x)c|ab)))/
-    ab
 
 # Scan-substring assertion inside a recursion must not end the call.
 
 /(a)(?2)(?(DEFINE)((*scs:(1)a(*ACCEPT)x)b))/
     ab
 
-# Non-atomic assertion, lookbehind, and intervening group-frame controls.
+# Non-atomic assertion.
 
 /(?1)(?(DEFINE)((*napla:a(*ACCEPT)x)ab))/
     ab
 
-/aa(?1)(?(DEFINE)((?<=a(*ACCEPT)x)b))/
-    aab
-
-/aa(?1)(?(DEFINE)((?<!a(*ACCEPT)x)b))/
-    aab
-
-/(?1)(?(DEFINE)((?=(?>a(*ACCEPT)x))ab))/
-    ab
-
-# A completed assertion is no longer an active ACCEPT boundary.
-
-/(?=(a|(*ACCEPT)))(?1)b/
-    ab
-
-# The three ACCEPT contexts: whole expression, subroutine, and assertion.
-
-/a(*ACCEPT)x/
-    ab
-
-/(?1)b(?(DEFINE)(a(*ACCEPT)x))/
-    ab
-
-/(?=a(*ACCEPT)x)ab/
-    ab
-
-/(?!a(*ACCEPT)x)ab/
-    ab
-
-# An open capture must be skipped when finding the active recursion.
-
-/(?=((a(*ACCEPT))))(?1)x/
-    ax
-
-# Alternate assertion/recursion boundaries inside another recursion.
+# Alternate assertion/recursion boundaries inside another recursion. Perl does
+# not match this one, though it does without the outer recursion.
 
 /(?1)c(?(DEFINE)((?=(a|(*ACCEPT))(?2)x)ab))/
     abc
