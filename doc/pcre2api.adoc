@@ -1772,7 +1772,9 @@ for all code points less than 256, and higher code points (available only in
 From release 10.45 const:PCRE2_CASELESS also affects what some of the letter-related
 Unicode property escapes ([.regex]`\p` and [.regex]`\P`) match. The properties [.regex]`Lu` (upper case
 letter), [.regex]`Ll` (lower case letter), and [.regex]`Lt` (title case letter) are all treated as
-[.regex]`Lc` (cased letter) when const:PCRE2_CASELESS is set.
+[.regex]`Lc` (cased letter) when const:PCRE2_CASELESS is set. Starting with release 10.51,
+the binary properties [.regex]`Uppercase` and [.regex]`Lowercase` are likewise treated as
+[.regex]`Cased`.
 
 const:PCRE2_DOLLAR_ENDONLY::
 

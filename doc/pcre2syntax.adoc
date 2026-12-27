@@ -168,7 +168,8 @@ as [.regex]`+\p{ bidi class = AL }+`.
 [.regex]`Zs`:: Space separator
 
 From release 10.45, when caseless matching is set, [.regex]`Ll`, [.regex]`Lu`, and
-[.regex]`Lt` are all equivalent to [.regex]`Lc`.
+[.regex]`Lt` are all equivalent to [.regex]`Lc`. Starting with release 10.51, the binary
+properties [.regex]`Uppercase` and [.regex]`Lowercase` are likewise equivalent to [.regex]`Cased`.
 
 == PCRE2 special category properties for [.regex]`\p` and [.regex]`\P`
 

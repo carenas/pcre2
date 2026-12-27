@@ -3162,6 +3162,55 @@
 \= Expect no match
     kk
 
+# Caseless \p{Uppercase} and \p{Lowercase} match the same as \p{Cased}
+
+/^\p{Uppercase}+$/i,utf
+    kK\x{212a}\x{1c5}\x{2170}\x{345}\x{aa}
+\= Expect no match
+    1
+
+/^\p{Lowercase}+$/i,utf
+    kK\x{212a}\x{1c5}\x{2160}\x{345}\x{aa}
+\= Expect no match
+    1
+
+/^[\p{Upper}]+$/i,utf,ucp
+    kK\x{212a}\x{1c5}\x{2170}\x{345}\x{aa}
+\= Expect no match
+    1
+
+/^[\p{Lower}\d]+$/i,utf,ucp
+    kK1\x{2160}
+\= Expect no match
+    -
+
+/^\P{Uppercase}$/i,utf
+    1
+\= Expect no match
+    k
+    K
+
+/^[^\p{Lowercase}]$/i,utf
+    1
+\= Expect no match
+    k
+    K
+
+/^[\P{Lowercase}]$/i,utf
+    1
+\= Expect no match
+    k
+    K
+
+/^(?i)\p{Uppercase}(?-i)\p{Uppercase}$/utf
+    kK
+\= Expect no match
+    kk
+
+/\p{Uppercase}+k/i,utf
+    KKK
+    kkk
+
 # --------------
 
 # End of testinput4

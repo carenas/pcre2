@@ -2488,6 +2488,37 @@ ESCAPE_FAILED_FORWARD:
 
 #ifdef SUPPORT_UNICODE
 /*************************************************
+*     Get the caseless version of a property     *
+*************************************************/
+
+/* In caseless matching, particular characteristics Lu, Ll, and Lt get converted
+to the general characteristic L&. That is, upper, lower, and title case letters
+are all conflated. Similarly, the Uppercase and Lowercase binary properties
+become Cased. This applies to \p and \P, and to the POSIX classes that are
+replaced by them in UCP mode.
+
+Argument:  the property type and value, as stored in the parsed pattern
+Returns:   the property to use instead, which may be the same
+*/
+
+static uint32_t
+get_caseless_prop(uint32_t prop)
+{
+  uint32_t ptype = prop >> 16;
+  uint16_t pdata = (uint16_t)prop;
+
+  if (ptype == PT_PC && (pdata == ucp_Lu || pdata == ucp_Ll || pdata == ucp_Lt))
+    return PT_LAMP << 16;
+
+  if (ptype == PT_BOOL && (pdata == ucp_Uppercase || pdata == ucp_Lowercase))
+    return (PT_BOOL << 16) | ucp_Cased;
+
+  return prop;
+}
+
+
+
+/*************************************************
 *               Handle \P and \p                 *
 *************************************************/
 
@@ -4449,20 +4480,13 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
             int ptype = posix_substitutes[2 * posix_class];
             int pvalue = posix_substitutes[2 * posix_class + 1];
 
-            /* In caseless matching, [:upper:] and [:lower:] are converted to L&,
-            just as \p{Lu} and \p{Ll} are. */
-
-            if ((options & PCRE2_CASELESS) != 0 && ptype == PT_PC &&
-                (pvalue == ucp_Lu || pvalue == ucp_Ll))
-            {
-              ptype = PT_LAMP;
-              pvalue = 0;
-            }
-
             if (ptype >= 0)
             {
+              uint32_t prop = ((uint32_t)ptype << 16) | (uint32_t)pvalue;
+              if ((options & PCRE2_CASELESS) != 0)
+                prop = get_caseless_prop(prop);
               *parsed_pattern++ = META_ESCAPE + (posix_negate ? ESC_P : ESC_p);
-              *parsed_pattern++ = (ptype << 16) | pvalue;
+              *parsed_pattern++ = prop;
               goto CLASS_CONTINUE;
             }
 
@@ -4905,24 +4929,18 @@ parse_regex(PCRE2_SPTR ptr, uint32_t options, uint32_t xoptions, BOOL *has_lookb
             {
               BOOL negated;
               uint16_t ptype = 0, pdata = 0;
+              uint32_t prop;
               if (!get_ucp(&ptr, utf, &negated, &ptype, &pdata, &errorcode, cb))
                 goto FAILED;
 
-              /* In caseless matching, particular characteristics Lu, Ll, and Lt
-              get converted to the general characteristic L&. That is, upper,
-              lower, and title case letters are all conflated. */
-
-              if ((options & PCRE2_CASELESS) != 0 && ptype == PT_PC &&
-                  (pdata == ucp_Lu || pdata == ucp_Ll || pdata == ucp_Lt))
-              {
-                ptype = PT_LAMP;
-                pdata = 0;
-              }
+              prop = ((uint32_t)ptype << 16) | pdata;
+              if ((options & PCRE2_CASELESS) != 0)
+                prop = get_caseless_prop(prop);
 
               if (negated)
                 escape = (escape == ESC_P) ? ESC_p : ESC_P;
               *parsed_pattern++ = META_ESCAPE + escape;
-              *parsed_pattern++ = (ptype << 16) | pdata;
+              *parsed_pattern++ = prop;
             }
 #else
             errorcode = ERR45;
@@ -8898,19 +8916,14 @@ compile_branch(uint32_t *optionsptr, uint32_t *xoptionsptr, PCRE2_UCHAR **codept
 #ifdef SUPPORT_UNICODE
       if (meta_arg == ESC_P || meta_arg == ESC_p)
       {
-        uint32_t ptype = *(++pptr) >> 16;
-        uint32_t pdata = *pptr & 0xffff;
+        uint32_t prop = *(++pptr);
+        uint32_t ptype;
+        uint16_t pdata;
 
-        /* In caseless matching, particular characteristics Lu, Ll, and Lt get
-        converted to the general characteristic L&. That is, upper, lower, and
-        title case letters are all conflated. */
-
-        if ((options & PCRE2_CASELESS) != 0 && ptype == PT_PC &&
-            (pdata == ucp_Lu || pdata == ucp_Ll || pdata == ucp_Lt))
-        {
-          ptype = PT_LAMP;
-          pdata = 0;
-        }
+        if ((options & PCRE2_CASELESS) != 0)
+          prop = get_caseless_prop(prop);
+        ptype = prop >> 16;
+        pdata = (uint16_t)prop;
 
         /* The special case of \p{Any} is compiled to OP_ALLANY and \P{Any}
         is compiled to [] so as to benefit from the auto-anchoring code. */

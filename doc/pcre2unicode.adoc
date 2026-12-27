@@ -162,6 +162,8 @@ const:PCRE2_EXTRA_TURKISH_CASING together.
 From release 10.45 the Unicode letter properties [.regex]`Lu` (upper case), [.regex]`Ll` (lower
 case), and [.regex]`Lt` (title case) are all treated as [.regex]`Lc` (cased letter) when caseless
 matching is set by the const:PCRE2_CASELESS option or [.regex]`+(?i)+` within the pattern.
+Starting with release 10.51, the binary properties [.regex]`Uppercase` and [.regex]`Lowercase`
+are likewise treated as [.regex]`Cased`.
 
 [[script-runs]]
 == Script runs

@@ -880,8 +880,9 @@ by Perl, but discouraged. PCRE2 also still supports it. This property matches
 any character that has the [.regex]`Lu`, [.regex]`Ll`, or [.regex]`Lt` property, in other words, any letter
 that is not classified as a modifier or "other". From release 10.45 of PCRE2
 the properties [.regex]`Lu`, [.regex]`Ll`, and [.regex]`Lt` are all treated as [.regex]`Lc` when case-independent
-matching is set by the const:PCRE2_CASELESS option or [.regex]`(?i)` within the pattern. The
-other properties are not affected by caseless matching.
+matching is set by the const:PCRE2_CASELESS option or [.regex]`(?i)` within the pattern. From
+release 10.51 the binary properties [.regex]`Uppercase` and [.regex]`Lowercase` are likewise treated
+as [.regex]`Cased`. No other properties are affected by caseless matching.
 
 The [.regex]`Cs` (Surrogate) property applies only to characters whose code points are in
 the range char:U+D800 to char:U+DFFF. These characters are no different to any other
