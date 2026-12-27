@@ -1056,6 +1056,7 @@ typedef struct heapframe {
   PCRE2_SPTR recurse_last_used; // Last character used at time of pattern recursion
   uint32_t current_recurse;     // Group number of current (deepest) pattern recursion
   uint32_t capture_last;        // Most recent capture
+  uint32_t mark_set;            // Names of the marks that can be backtracked to
   PCRE2_SIZE last_group_offset; // Saved offset to most recent group frame
   PCRE2_SIZE offset_top;        // Offset after highest capture
   PCRE2_SIZE ovector[131072];   // Must be last in the structure

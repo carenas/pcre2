@@ -196,6 +196,7 @@ point of use and undefined afterwards. */
 #define Fgroup_frame_type  F->group_frame_type
 #define Flast_group_offset F->last_group_offset
 #define Fmark              F->mark
+#define Fmark_set          F->mark_set
 #define Frdepth            F->rdepth
 #define Fstart_match       F->start_match
 #define Foffset_top        F->offset_top
@@ -695,6 +696,31 @@ remember the backtracking points. */
 
 
 /*************************************************
+*        Get the bit for the name of a mark      *
+*************************************************/
+
+/* Different names may share the same bit, so finding it in the mark_set field of
+a frame means only that such a mark may exist.
+
+Arguments:
+  ecode       points to OP_MARK or OP_SKIP_ARG
+
+Returns:      a value with a single bit set
+*/
+
+static uint32_t
+mark_set_bit(PCRE2_SPTR ecode)
+{
+  uint32_t hash = 0;
+  PCRE2_ASSERT(*ecode == OP_MARK || *ecode == OP_SKIP_ARG);
+  for (uint32_t i = 0; i < ecode[1]; i++)
+    hash = hash * 31 + ecode[2 + i];
+  return (uint32_t)1 << (hash % 32);
+}
+
+
+
+/*************************************************
 *         Match from current position            *
 *************************************************/
 
@@ -782,6 +808,7 @@ match(PCRE2_SPTR start_eptr, PCRE2_SPTR start_ecode, uint16_t top_bracket, PCRE2
   Fcurrent_recurse = RECURSE_UNSET;  // Not pattern recursing.
   Fstart_match = Feptr = start_eptr; // Current data pointer and start match
   Fmark = NULL;                      // Most recent mark
+  Fmark_set = 0;                     // Names of the marks to backtrack to
   Foffset_top = 0;                   // End of captures within the frame
   Flast_group_offset = PCRE2_UNSET;  // Saved frame of most recent group
   group_frame_type = 0;              // Not a start of group frame
@@ -7230,6 +7257,7 @@ NEW_FRAME:
 
       case OP_ONCE:
         Fback_frame = ((char *)F - (char *)P);
+        Fmark_set = P->mark_set;
         for (;;)
         {
           uint32_t y = GET(P->ecode, 1);
@@ -7328,6 +7356,7 @@ NEW_FRAME:
 
       if (*Fecode == OP_KETRPOS)
       {
+        Fmark_set = P->mark_set;
         memcpy((char *)P + offsetof(heapframe, eptr), (char *)F + offsetof(heapframe, eptr),
                frame_copy_size);
         RRETURN(MATCH_KETRPOS);
@@ -7592,6 +7621,7 @@ NEW_FRAME:
 
     case OP_MARK:
       Fmark = mb->nomatch_mark = Fecode + 2;
+      Fmark_set |= mark_set_bit(Fecode);
       /* The RMATCH_MARK_ID must be updated if RM12 is changed. */
       RMATCH(Fecode + PRIV(OP_lengths)[*Fecode] + Fecode[1], RM12);
       PCRE2_ASSERT(Freturn_id == RMATCH_MARK_ID);
@@ -7652,6 +7682,9 @@ NEW_FRAME:
 
       /* Find a mark, which has exactly the same arg string as the argument of
       skip:arg. Do nothing, if a mark is not found. */
+      if ((Fmark_set & mark_set_bit(Fecode)) == 0)
+        RRETURN(MATCH_NOMATCH);
+
       P = F;
       i = 0;
       while (P > match_data->heapframes)

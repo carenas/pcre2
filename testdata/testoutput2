@@ -17291,6 +17291,11 @@ No match
     aaaa
 No match
 
+/(?:a(*SKIP:X))*[bc]/expand
+\= Expect no match
+    \[a]{2000}d
+No match
+
 /(?<!\1((?U)1((?U))))(*F)/never_backslash_c,alt_bsux,anchored,extended
 
 /\g{3/
