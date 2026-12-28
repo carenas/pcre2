@@ -12,9 +12,9 @@
 #   ./perltest.sh -perl "podman run --rm -it perl:slim perl" some-file
 #
 # The container needs an interactive standard input (-i), and also a terminal (-t)
-# if no files are given. When there are files, -t is removed from the command,
-# because a terminal would echo the input into the output, and end its lines with
-# CRLF.
+# to be used interactively. When there are files, or STDIN or STDOUT is not a
+# terminal, -t is removed from the command, because a terminal would echo the
+# input into the output, and end its lines with CRLF.
 #
 # The Perl code has to have "use utf8" and "require Encode" at the start when
 # running UTF-8 tests, but *not* for non-utf8 tests. The "require" would
@@ -39,13 +39,11 @@
 # when possible and reported at startup, it can be always overriden using the
 # locale modifier for each pattern.
 #
-# The remaining arguments of this script, if any, are passed to Perl. They are
-# an input file and an output file. If there is one argument, the output is
-# written to STDOUT. If Perl receives no arguments, it opens /dev/tty as input,
-# and writes output to STDOUT. (I haven't found a way of getting it to use
-# STDIN, because of the contorted piping input.) In this interactive mode, lines
-# are read using Term::ReadLine if one of its backends that support line editing,
-# such as Term::ReadLine::Gnu, is installed.
+# The remaining arguments of this script, if any, are an input file and an output
+# file, which default to STDIN and STDOUT. As with pcre2test, a "-" as the input
+# file also means STDIN. If the input is a terminal, there is a prompt for each
+# line, which is read using Term::ReadLine if one of its backends that support
+# line editing, such as Term::ReadLine::Gnu, is installed.
 
 
 # Handle the shell script arguments.
@@ -245,24 +243,18 @@ return scalar(<$infile>);
 }
 
 
-# Read lines from a named file or stdin and write to a named file or stdout;
+# Read lines from the input file and write to a named file or stdout;
 # lines consist of a regular expression, in delimiters and optionally followed
 # by options, followed by a set of test data, terminated by an empty line.
 
 # Sort out the input and output files
 
-if (@ARGV > 0)
-  {
-  open(INFILE, "<$ARGV[0]") || die "Failed to open $ARGV[0]\n";
-  $infile = "INFILE";
-  $interact = 0;
-  }
-else
-  {
-  open(INFILE, "</dev/tty") || die "Failed to open /dev/tty\n";
-  $infile = "INFILE";
-  $interact = 1;
+open(INFILE, "<$ARGV[0]") || die "Failed to open $ARGV[0]\n";
+$infile = "INFILE";
+$interact = -t INFILE;
 
+if ($interact)
+  {
   # Use plain reads if Term::ReadLine is missing or unusable, or if it has only
   # its built-in stub, which has no line editing and does not report the end of the
   # input when -CSD is in use. Turn off the ornaments that are added to the
@@ -608,21 +600,30 @@ close(OUTFILE) if $outfile eq "OUTFILE";
 PERLEND
 }
 
+# The script is piped to Perl, so if the input is STDIN it has to be moved to
+# another descriptor, which Perl opens because it gets "&=3" as the file name.
+
+if [ $# -eq 0 ] ; then set -- - ; fi
+
 case " $perl" in
 *[\ /]podman\ *|*[\ /]docker\ *) ;;
 *)
-  perl_script | $perl $perlarg - "$@"
+  if [ "$1" = "-" ] ; then
+    shift
+    set -- "&=3" "$@"
+  fi
+  { perl_script | $perl $perlarg - "$@" ; } 3<&0
   exit
   ;;
 esac
 
-# Perl is in a container, so it can't open the files or the terminal of the host.
-# Its standard input has to be used for the data, and so the script is given as an
-# argument instead. This is not done for all commands because the size of an
-# argument is limited by the system.
+# Perl is in a container, so it can't open the files of the host. Its standard
+# input has to be used for the data, and so the script is given as an argument
+# instead. This is not done for all commands because the size of an argument is
+# limited by the system. The "-" makes Perl use STDIN as the input file.
 
-if [ $# -eq 0 ] ; then
-  $perl $perlarg -e "$(perl_script)"
+if [ $# -eq 1 -a "$1" = "-" -a -t 0 -a -t 1 ] ; then
+  $perl $perlarg -e "$(perl_script)" -
   exit
 fi
 
@@ -637,14 +638,16 @@ for word in $perl ; do
   esac
 done
 
-# The "-" makes Perl use STDIN as the input file. If there is an output file, it
-# is STDOUT, so any messages that are not part of the output must go to STDERR.
+if [ "$1" != "-" ] ; then exec <"$1" || exit 1 ; fi
+
+# If there is an output file, it is the STDOUT of Perl, so any messages that are
+# not part of the output must go to STDERR.
 
 if [ $# -eq 1 ] ; then
-  $command $perlarg -e "$(perl_script)" - <"$1"
+  $command $perlarg -e "$(perl_script)" -
 else
   prefix="select(STDERR); $prefix"
-  $command $perlarg -e "$(perl_script)" - <"$1" >"$2"
+  $command $perlarg -e "$(perl_script)" - >"$2"
 fi
 
 # End
