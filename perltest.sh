@@ -6,13 +6,23 @@
 # to use, and both are then removed. If the next argument is "-w", Perl is
 # called with "-w", which turns on its warning mode.
 #
+# The Perl command can include arguments, and if it uses podman or docker, Perl is
+# run in a container, which doesn't need access to any of the files:
+#
+#   ./perltest.sh -perl "podman run --rm -it perl:slim perl" some-file
+#
+# The container needs an interactive standard input (-i), and also a terminal (-t)
+# if no files are given. When there are files, -t is removed from the command,
+# because a terminal would echo the input into the output, and end its lines with
+# CRLF.
+#
 # The Perl code has to have "use utf8" and "require Encode" at the start when
 # running UTF-8 tests, but *not* for non-utf8 tests. The "require" would
 # actually be OK for non-utf8-tests, but is not always installed, so this way
 # the script will always run for these tests.
 #
-# The desired effect is achieved by making this a shell script that passes the
-# a script to Perl through a pipe. See comments below about the data for the
+# The desired effect is achieved by making this a shell script that passes a
+# script to Perl through a pipe. See comments below about the data for the
 # Perl script. If the next argument of this script is "-utf8", a suitable
 # prefix for the Perl script is set up.
 #
@@ -141,7 +151,12 @@ fi
 # testing features of PCRE2. Some of these files also contain malformed regular
 # expressions, in order to check that PCRE2 diagnoses them correctly.
 
-(echo "$prefix" ; cat <<'PERLEND'
+# This is a function because some shells can't parse a here-document that has
+# unbalanced quotes inside a command substitution.
+
+perl_script() {
+echo "$prefix"
+cat <<'PERLEND'
 
 # Avoid warnings for some of the experimental features that are being used.
 
@@ -591,6 +606,45 @@ for (;;)
 close(OUTFILE) if $outfile eq "OUTFILE";
 
 PERLEND
-) | $perl $perlarg - "$@"
+}
+
+case " $perl" in
+*[\ /]podman\ *|*[\ /]docker\ *) ;;
+*)
+  perl_script | $perl $perlarg - "$@"
+  exit
+  ;;
+esac
+
+# Perl is in a container, so it can't open the files or the terminal of the host.
+# Its standard input has to be used for the data, and so the script is given as an
+# argument instead. This is not done for all commands because the size of an
+# argument is limited by the system.
+
+if [ $# -eq 0 ] ; then
+  $perl $perlarg -e "$(perl_script)"
+  exit
+fi
+
+# Remove the option to allocate a terminal (see above).
+
+command=""
+for word in $perl ; do
+  case "$word" in
+  -t|--tty|--tty=true) ;;
+  -it|-ti) command="$command -i" ;;
+  *) command="$command $word" ;;
+  esac
+done
+
+# The "-" makes Perl use STDIN as the input file. If there is an output file, it
+# is STDOUT, so any messages that are not part of the output must go to STDERR.
+
+if [ $# -eq 1 ] ; then
+  $command $perlarg -e "$(perl_script)" - <"$1"
+else
+  prefix="select(STDERR); $prefix"
+  $command $perlarg -e "$(perl_script)" - <"$1" >"$2"
+fi
 
 # End

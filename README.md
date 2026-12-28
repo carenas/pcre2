@@ -763,9 +763,10 @@ UTF) and make no use of Unicode properties. The first test file can be fed
 directly into the `perltest.sh` script to check that Perl gives the same
 results. The `RunPerlTest` shell script runs and compares all Perl-compatible
 tests, or a single test selected by number (1, 4, 26, or 27). Use `-perl
-command` to select another Perl executable. To process a custom input file,
-use `perltest.sh [-w] [-utf8] [-locale[=name]] input [output]`; see
-`perltest.sh` for the input format. The only difference you should see is in
+command` to select another Perl executable; command could also use a perl
+within a container (for example, `-perl "podman run --rm -i perl:slim perl"`).
+To process a custom input file, use `perltest.sh [-w] [-utf8] [-locale[=name]]
+[input [output]]`; the only difference you should see from pcre2test is in
 the first few lines, where the Perl version is given instead of the PCRE2
 version. Test 2 checks auxiliary functions, error detection, and run-time
 flags that are specific to PCRE2, and uses the debugging flags to check some
