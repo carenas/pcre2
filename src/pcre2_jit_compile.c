@@ -13942,12 +13942,14 @@ compile_bracketpos_backtrackingpath(compiler_common *common, struct backtrack_co
   if (*cc == OP_BRAPOSZERO)
     cc++;
 
+  if (*cc == OP_CBRAPOS || *cc == OP_SCBRAPOS)
+    offset = GET2(cc, 1 + LINK_SIZE) << 1;
+
   /* No retry on backtrack, just drop everything. */
   if (CURRENT_AS(bracketpos_backtrack)->framesize < 0)
   {
-    if (*cc == OP_CBRAPOS || *cc == OP_SCBRAPOS)
+    if (offset != 0)
     {
-      offset = (GET2(cc, 1 + LINK_SIZE)) << 1;
       OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(0));
       OP1(SLJIT_MOV, TMP2, 0, SLJIT_MEM1(STACK_TOP), STACK(1));
       OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), OVECTOR(offset), TMP1, 0);
@@ -13959,11 +13961,10 @@ compile_bracketpos_backtrackingpath(compiler_common *common, struct backtrack_co
     }
 
     set_jumps(current->own_backtracks, LABEL());
-    if (*cc == OP_CBRAPOS || *cc == OP_SCBRAPOS)
-      OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(2));
+    if (offset != 0)
+      OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), OVECTOR_PRIV(offset >> 1), SLJIT_MEM1(STACK_TOP),
+          STACK(2));
     free_stack(common, CURRENT_AS(bracketpos_backtrack)->stacksize);
-    if (*cc == OP_CBRAPOS || *cc == OP_SCBRAPOS)
-      OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), OVECTOR_PRIV(offset >> 1), TMP1, 0);
     return;
   }
 
@@ -13982,12 +13983,9 @@ compile_bracketpos_backtrackingpath(compiler_common *common, struct backtrack_co
     JUMPHERE(jump);
   }
 
-  if (*cc == OP_CBRAPOS || *cc == OP_SCBRAPOS)
-  {
-    offset = GET2(cc, 1 + LINK_SIZE);
-    OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), OVECTOR_PRIV(offset), SLJIT_MEM1(STACK_TOP),
+  if (offset != 0)
+    OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), OVECTOR_PRIV(offset >> 1), SLJIT_MEM1(STACK_TOP),
         STACK(-CURRENT_AS(bracketpos_backtrack)->framesize - 2));
-  }
 
   OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), CURRENT_AS(bracketpos_backtrack)->private_data_ptr,
       SLJIT_MEM1(STACK_TOP), STACK(-CURRENT_AS(bracketpos_backtrack)->framesize - 1));
