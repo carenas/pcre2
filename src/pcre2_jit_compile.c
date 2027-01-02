@@ -221,8 +221,6 @@ enum frame_types { no_frame = -1, no_stack = -2 };
 
 enum verb_offset_types { verb_offset_then = 0x1, verb_offset_any = 0x2 };
 
-enum control_types { type_mark = 0, type_then_trap = 1 };
-
 enum early_fail_types { type_skip = 0, type_fail = 1, type_fail_range = 2 };
 
 typedef int(SLJIT_FUNC *jit_function)(jit_arguments *args);
@@ -359,8 +357,8 @@ typedef struct then_trap_backtrack {
   /* If then_trap is not NULL, this structure contains the real
   then_trap for the backtracking path. */
   struct then_trap_backtrack *then_trap;
-  /* Points to the starting opcode. */
-  sljit_sw start;
+  /* Local variable which contains the address of this trap. */
+  sljit_s32 private_data_ptr;
   /* Exit point for the then opcodes of this alternative. */
   jump_list *quit;
   /* Frame size of the current alternative. */
@@ -406,6 +404,8 @@ typedef struct compiler_common {
   sljit_u8 *cbracket_bitset;
   /* Tells whether the starting offset is a target of then. */
   sljit_u8 *verb_offsets;
+  /* Local variables of then traps, indexed by the start of their alternative. */
+  sljit_s32 *then_trap_ptrs;
   /* Current position where a THEN must jump. */
   then_trap_backtrack *then_trap;
   /* Starting offset of private data for capturing brackets. */
@@ -1329,7 +1329,6 @@ check_opcode_types(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend)
 
     case OP_THEN:
       common->has_then = TRUE;
-      common->control_head_ptr = 1;
       PCRE2_FALLTHROUGH /* Fall through */
 
     case OP_PRUNE:
@@ -1339,7 +1338,6 @@ check_opcode_types(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend)
 
     case OP_THEN_ARG:
       common->has_then = TRUE;
-      common->control_head_ptr = 1;
       PCRE2_FALLTHROUGH /* Fall through */
 
     case OP_PRUNE_ARG:
@@ -2232,6 +2230,21 @@ is_cbracket_processed(compiler_common *common, sljit_s32 capture_index)
   return (value & bit) != 0;
 }
 
+static int
+get_then_trap_count(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend)
+{
+  int count = 0;
+
+  if (!common->has_then)
+    return 0;
+
+  for (; cc < ccend; cc++)
+    if (common->then_trap_ptrs[cc - common->start] != 0)
+      count++;
+
+  return count;
+}
+
 /* Returns with a frame_types (always < 0) if no need for frame. */
 static int
 get_framesize(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, BOOL recursive,
@@ -2268,6 +2281,8 @@ get_framesize(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, BOOL rec
 
     cc = next_opcode(common, cc);
   }
+  else
+    length = 2 * get_then_trap_count(common, cc + 1, ccend);
 
   SLJIT_ASSERT(cc != NULL);
   while (cc < ccend)
@@ -2350,13 +2365,6 @@ get_framesize(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, BOOL rec
       if (!is_cbracket_processed(common, offset))
         length += 3;
       cc += 1 + LINK_SIZE + IMM2_SIZE;
-      break;
-
-    case OP_THEN:
-      stack_restore = TRUE;
-      if (common->control_head_ptr != 0)
-        *needs_control_head = TRUE;
-      cc++;
       break;
 
     default:
@@ -2454,6 +2462,7 @@ static void
 init_frame(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, int stackpos, int stacktop)
 {
   DEFINE_COMPILER;
+  PCRE2_SPTR then_cc;
   BOOL setsom_found = FALSE;
   BOOL setmark_found = FALSE;
   /* The last capture is a local variable even for recursions. */
@@ -2472,6 +2481,21 @@ init_frame(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, int stackpo
     ccend = bracketend(cc) - (1 + LINK_SIZE);
     if (*cc != OP_CBRAPOS && *cc != OP_SCBRAPOS)
       cc = next_opcode(common, cc);
+  }
+  else
+  {
+    for (then_cc = cc + 1; then_cc < ccend; then_cc++)
+    {
+      offset = common->then_trap_ptrs[then_cc - common->start];
+      if (offset == 0)
+        continue;
+
+      OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(SLJIT_SP), offset);
+      OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), stackpos, SLJIT_IMM, -offset);
+      stackpos -= SSIZE_OF(sw);
+      OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), stackpos, TMP1, 0);
+      stackpos -= SSIZE_OF(sw);
+    }
   }
 
   /* The data is restored by do_revertframes(). */
@@ -2751,6 +2775,8 @@ get_recurse_data_length(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend
   recurse_flags |= recurse_flag_control_head_found;
 #endif
 
+  length += get_then_trap_count(common, cc, ccend);
+
   /* Calculate the sum of the private machine words. */
   while (cc < ccend)
   {
@@ -2977,6 +3003,7 @@ get_recurse_data_length(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend
 
     case OP_PRUNE:
     case OP_SKIP:
+    case OP_THEN:
     case OP_COMMIT:
       recurse_flags |= recurse_flag_quit_found;
       if (common->control_head_ptr != 0)
@@ -2987,12 +3014,6 @@ get_recurse_data_length(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend
     case OP_SKIP_ARG:
       recurse_flags |= recurse_flag_quit_found;
       cc += 1 + 2 + cc[1];
-      break;
-
-    case OP_THEN:
-      SLJIT_ASSERT(common->control_head_ptr != 0);
-      recurse_flags |= recurse_flag_quit_found | recurse_flag_control_head_found;
-      cc++;
       break;
 
     case OP_ACCEPT:
@@ -3168,6 +3189,26 @@ copy_recurse_data(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend, int 
 
   stackptr += sizeof(sljit_sw);
 
+  if (common->has_then)
+  {
+    for (alternative = cc; alternative < ccend; alternative++)
+    {
+      offset = common->then_trap_ptrs[alternative - common->start];
+      if (offset == 0)
+        continue;
+
+      if (type != recurse_copy_shared_to_global && type != recurse_copy_kept_shared_to_global)
+      {
+        if (!from_sp)
+          delayed_mem_copy_move(&status, base_reg, stackptr, SLJIT_SP, offset);
+
+        if (from_sp || type == recurse_swap_global)
+          delayed_mem_copy_move(&status, SLJIT_SP, offset, base_reg, stackptr);
+      }
+
+      stackptr += sizeof(sljit_sw);
+    }
+  }
 
   while (cc < ccend)
   {
@@ -3943,20 +3984,8 @@ do_search_mark(sljit_sw *current, PCRE2_SPTR skip_arg)
 {
   while (current != NULL)
   {
-    switch (current[1])
-    {
-    case type_then_trap:
-      break;
-
-    case type_mark:
-      if (PRIV(strcmp)(skip_arg, (PCRE2_SPTR)current[2]) == 0)
-        return current[3];
-      break;
-
-    default:
-      SLJIT_UNREACHABLE();
-      break;
-    }
+    if (PRIV(strcmp)(skip_arg, (PCRE2_SPTR)current[1]) == 0)
+      return current[2];
 
     SLJIT_ASSERT(current[0] == 0 || current < (sljit_sw *)current[0]);
     current = (sljit_sw *)current[0];
@@ -12592,33 +12621,37 @@ compile_then_trap_matchingpath(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPT
   DEFINE_COMPILER;
   backtrack_common *backtrack;
   BOOL needs_control_head;
-  int size;
+  sljit_s32 private_data_ptr = common->then_trap_ptrs[cc - common->start];
+  int framesize, size;
+
+  SLJIT_ASSERT(private_data_ptr != 0);
 
   PUSH_BACKTRACK_NOVALUE(sizeof(then_trap_backtrack), cc);
   common->then_trap = BACKTRACK_AS(then_trap_backtrack);
   BACKTRACK_AS(then_trap_backtrack)->common.cc = then_trap_opcode;
-  BACKTRACK_AS(then_trap_backtrack)->start = (sljit_sw)(cc - common->start);
-  BACKTRACK_AS(then_trap_backtrack)->framesize =
-      get_framesize(common, cc, ccend, FALSE, &needs_control_head);
+  BACKTRACK_AS(then_trap_backtrack)->private_data_ptr = private_data_ptr;
+  framesize = get_framesize(common, cc, ccend, FALSE, &needs_control_head);
+  BACKTRACK_AS(then_trap_backtrack)->framesize = framesize;
 
-  size = BACKTRACK_AS(then_trap_backtrack)->framesize;
-  size = 3 + (size < 0 ? 0 : size);
+  /* Stack layout: [frame][previous address of the trap][optional: control head] */
+  size = framesize < 0 ? 0 : framesize;
 
-  OP1(SLJIT_MOV, TMP2, 0, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr);
-  allocate_stack(common, size);
-  if (size > 3)
-    OP2(SLJIT_ADD, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, STACK_TOP, 0, SLJIT_IMM,
-        (size - 3) * sizeof(sljit_sw));
+  allocate_stack(common, size + (common->has_skip_arg ? 2 : 1));
+  OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(SLJIT_SP), private_data_ptr);
+  if (common->has_skip_arg)
+    OP1(SLJIT_MOV, TMP2, 0, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr);
+  OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(size), TMP1, 0);
+  if (common->has_skip_arg)
+    OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(size + 1), TMP2, 0);
+
+  if (framesize > 0)
+  {
+    OP2(SLJIT_ADD, SLJIT_MEM1(SLJIT_SP), private_data_ptr, STACK_TOP, 0, SLJIT_IMM,
+        framesize * sizeof(sljit_sw));
+    init_frame(common, cc, ccend, framesize - 1, 0);
+  }
   else
-    OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, STACK_TOP, 0);
-  OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(size - 1), SLJIT_IMM,
-      BACKTRACK_AS(then_trap_backtrack)->start);
-  OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(size - 2), SLJIT_IMM, type_then_trap);
-  OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(size - 3), TMP2, 0);
-
-  size = BACKTRACK_AS(then_trap_backtrack)->framesize;
-  if (size >= 0)
-    init_frame(common, cc, ccend, size - 1, 0);
+    OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), private_data_ptr, STACK_TOP, 0);
 }
 
 static void
@@ -12635,7 +12668,7 @@ compile_matchingpath(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend,
 
   if (common->has_then && (common->verb_offsets[cc - common->start] & verb_offset_then) != 0)
   {
-    SLJIT_ASSERT(*ccend != OP_END && common->control_head_ptr != 0);
+    SLJIT_ASSERT(*ccend != OP_END);
     has_then_trap = TRUE;
     save_then_trap = common->then_trap;
     /* Tail item on backtrack. */
@@ -12920,10 +12953,10 @@ compile_matchingpath(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend,
       PUSH_BACKTRACK_NOVALUE(sizeof(backtrack_common), cc);
       SLJIT_ASSERT(common->mark_ptr != 0);
       OP1(SLJIT_MOV, TMP2, 0, SLJIT_MEM1(SLJIT_SP), common->mark_ptr);
-      allocate_stack(common, common->has_skip_arg ? 5 : 1);
+      allocate_stack(common, common->has_skip_arg ? 4 : 1);
       if (HAS_VIRTUAL_REGISTERS)
         OP1(SLJIT_MOV, TMP1, 0, ARGUMENTS, 0);
-      OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(common->has_skip_arg ? 4 : 0), TMP2, 0);
+      OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(common->has_skip_arg ? 3 : 0), TMP2, 0);
       OP1(SLJIT_MOV, TMP2, 0, SLJIT_IMM, (sljit_sw)(cc + 2));
       OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->mark_ptr, TMP2, 0);
       OP1(SLJIT_MOV, SLJIT_MEM1(HAS_VIRTUAL_REGISTERS ? TMP1 : ARGUMENTS),
@@ -12932,9 +12965,8 @@ compile_matchingpath(compiler_common *common, PCRE2_SPTR cc, PCRE2_SPTR ccend,
       {
         OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr);
         OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, STACK_TOP, 0);
-        OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(1), SLJIT_IMM, type_mark);
-        OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(2), SLJIT_IMM, (sljit_sw)(cc + 2));
-        OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(3), STR_PTR, 0);
+        OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(1), SLJIT_IMM, (sljit_sw)(cc + 2));
+        OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(2), STR_PTR, 0);
         OP1(SLJIT_MOV, SLJIT_MEM1(STACK_TOP), STACK(0), TMP1, 0);
       }
 
@@ -14029,25 +14061,13 @@ compile_control_verb_backtrackingpath(compiler_common *common, struct backtrack_
 {
   DEFINE_COMPILER;
   PCRE2_UCHAR opcode = *current->cc;
-  struct sljit_label *loop;
   struct sljit_jump *jump;
 
   if (opcode == OP_THEN || opcode == OP_THEN_ARG)
   {
     if (common->then_trap != NULL)
     {
-      SLJIT_ASSERT(common->control_head_ptr != 0);
-
-      OP1(SLJIT_MOV, STACK_TOP, 0, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr);
-      OP1(SLJIT_MOV, TMP1, 0, SLJIT_IMM, type_then_trap);
-      OP1(SLJIT_MOV, TMP2, 0, SLJIT_IMM, common->then_trap->start);
-      jump = JUMP(SLJIT_JUMP);
-
-      loop = LABEL();
-      OP1(SLJIT_MOV, STACK_TOP, 0, SLJIT_MEM1(STACK_TOP), STACK(0));
-      JUMPHERE(jump);
-      CMPTO(SLJIT_NOT_EQUAL, SLJIT_MEM1(STACK_TOP), STACK(1), TMP1, 0, loop);
-      CMPTO(SLJIT_NOT_EQUAL, SLJIT_MEM1(STACK_TOP), STACK(2), TMP2, 0, loop);
+      OP1(SLJIT_MOV, STACK_TOP, 0, SLJIT_MEM1(SLJIT_SP), common->then_trap->private_data_ptr);
       add_jump(compiler, &common->then_trap->quit, JUMP(SLJIT_JUMP));
       return;
     }
@@ -14133,17 +14153,15 @@ compile_then_trap_backtrackingpath(compiler_common *common, struct backtrack_com
     return;
   }
 
-  size = CURRENT_AS(then_trap_backtrack)->framesize;
-  size = 3 + (size < 0 ? 0 : size);
+  framesize = CURRENT_AS(then_trap_backtrack)->framesize;
+  size = common->has_skip_arg ? 2 : 1;
+  SLJIT_ASSERT(framesize != 0);
 
-  OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(size - 3));
-  free_stack(common, size);
+  OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(framesize < 0 ? 0 : framesize));
+  free_stack(common, size + (framesize < 0 ? 0 : framesize));
   jump = JUMP(SLJIT_JUMP);
 
   set_jumps(CURRENT_AS(then_trap_backtrack)->quit, LABEL());
-
-  framesize = CURRENT_AS(then_trap_backtrack)->framesize;
-  SLJIT_ASSERT(framesize != 0);
 
   /* STACK_TOP is set by THEN. */
   if (framesize > 0)
@@ -14153,10 +14171,15 @@ compile_then_trap_backtrackingpath(compiler_common *common, struct backtrack_com
   }
 
   OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(0));
-  free_stack(common, 3);
+  if (common->has_skip_arg)
+  {
+    OP1(SLJIT_MOV, TMP2, 0, SLJIT_MEM1(STACK_TOP), STACK(1));
+    OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, TMP2, 0);
+  }
+  free_stack(common, size);
 
   JUMPHERE(jump);
-  OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, TMP1, 0);
+  OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), CURRENT_AS(then_trap_backtrack)->private_data_ptr, TMP1, 0);
 }
 
 static void
@@ -14305,10 +14328,10 @@ compile_backtrackingpath(compiler_common *common, struct backtrack_common *curre
       break;
 
     case OP_MARK:
-      OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(common->has_skip_arg ? 4 : 0));
+      OP1(SLJIT_MOV, TMP1, 0, SLJIT_MEM1(STACK_TOP), STACK(common->has_skip_arg ? 3 : 0));
       if (common->has_skip_arg)
         OP1(SLJIT_MOV, TMP2, 0, SLJIT_MEM1(STACK_TOP), STACK(0));
-      free_stack(common, common->has_skip_arg ? 5 : 1);
+      free_stack(common, common->has_skip_arg ? 4 : 1);
       OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->mark_ptr, TMP1, 0);
       if (common->has_skip_arg)
         OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), common->control_head_ptr, TMP2, 0);
@@ -14609,7 +14632,7 @@ jit_compile(pcre2_code *code, sljit_u32 mode)
   PCRE2_SPTR ccend;
   executable_functions *functions;
   void *executable_func;
-  sljit_uw executable_size, private_data_length, total_length;
+  sljit_uw executable_size, private_data_length, total_length, then_trap_offset, i;
   struct sljit_label *mainloop_label = NULL;
   struct sljit_label *continue_match_label;
   struct sljit_label *empty_match_found_label = NULL;
@@ -14844,14 +14867,18 @@ jit_compile(pcre2_code *code, sljit_u32 mode)
   if (common->verb_offsets != NULL)
   {
     total_length = ccend - common->start;
-    common->verb_offsets = (sljit_u8 *)SLJIT_MALLOC(total_length, allocator_data);
+    /* The then_trap_ptrs array follows the verb_offsets array. */
+    then_trap_offset = (total_length + sizeof(sljit_s32) - 1) & ~(sizeof(sljit_s32) - 1);
+    common->verb_offsets = (sljit_u8 *)SLJIT_MALLOC(
+        then_trap_offset + total_length * sizeof(sljit_s32), allocator_data);
     if (!common->verb_offsets)
     {
       SLJIT_FREE(common->private_data_ptrs, allocator_data);
       return PCRE2_ERROR_NOMEMORY;
     }
 
-    memset(common->verb_offsets, 0, total_length);
+    memset(common->verb_offsets, 0, then_trap_offset + total_length * sizeof(sljit_s32));
+    common->then_trap_ptrs = (sljit_s32 *)(common->verb_offsets + then_trap_offset);
     set_verb_offsets(common);
   }
 
@@ -14861,6 +14888,16 @@ jit_compile(pcre2_code *code, sljit_u32 mode)
     detect_early_fail(common, common->start, &private_data_size, 0, 0);
 
   set_private_data_ptrs(common, &private_data_size, ccend);
+
+  if (common->has_then)
+  {
+    for (i = 0; i < total_length && private_data_size <= SLJIT_MAX_LOCAL_SIZE; i++)
+      if ((common->verb_offsets[i] & verb_offset_then) != 0)
+      {
+        common->then_trap_ptrs[i] = (sljit_s32)private_data_size;
+        private_data_size += sizeof(sljit_sw);
+      }
+  }
 
   SLJIT_ASSERT(common->early_fail_start_ptr <= common->early_fail_end_ptr);
 
